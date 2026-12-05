@@ -2,9 +2,9 @@
 // Draws an original illustration of a cat entirely in code (art/raster.ts, a signed-distance
 // rasterizer written for this entry; art/png.ts, its PNG encoder) and writes /output/entry.png.
 //
-// The moment: a ginger kitten in a wicker basket, caught mid-play. It hugs a pink yarn ball,
-// a strand of that yarn has looped over one ear, and the tip of its tongue is out. Head tilted,
-// eyes huge, warm late-afternoon window light from the upper left. No network, no assets.
+// The moment: a ginger kitten in a wicker basket, caught mid-play. It holds a pink yarn ball on
+// the rim, the loose strand trails down the basket, and the tip of its tongue is out. Head slightly
+// tilted, eyes huge, warm late-afternoon window light from the upper left. No network, no assets.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +18,7 @@ const W = 1024, H = 1024;
 const c = new Canvas(W, H);
 
 // Head pivot and tilt: every head feature is drawn upright, then rotated about the pivot.
-const HX = 512, HY = 455, TILT = -0.13;
+const HX = 512, HY = 455, TILT = -0.09;
 const tilt = (s: Shape): Shape => rotate(s, TILT, HX, HY);
 const cosT = Math.cos(TILT), sinT = Math.sin(TILT);
 /** Pixel to upright head coordinates (inverse of tilt). */
@@ -85,21 +85,27 @@ for (const [x0, y0, x1, y1] of [[360, 300, 372, 236], [380, 304, 398, 246], [664
   c.fill(tilt(capsule(x0, y0, x1, y1, 3, 0.8)), P.cream, { alpha: 0.85 });
 }
 
-// ---------- head: big round skull, chubby cheeks, fluffy outline ----------
-const headCore = blend(
-  ellipse(HX, HY, 258, 212),
-  union(ellipse(HX - 128, HY + 82, 132, 96), ellipse(HX + 128, HY + 82, 132, 96)),
-  55,
-);
-const fluff = (x: number, y: number) => {
-  const [lx, ly] = local(x, y);
-  const a = Math.atan2(ly - HY, lx - HX);
-  // Pointed tufts only on the cheeks (sides, below the eye line); the crown stays smooth.
-  const cheek = smooth(-0.15, 0.45, Math.sin(a)) * smooth(0.35, 0.8, Math.abs(Math.cos(a)));
-  return -cheek * 13 * Math.abs(Math.cos(a * 9)) ** 6 + 2;
-};
-const head = tilt(warp(headCore, fluff, 10));
+// ---------- head: big round skull flowing into full cheeks in one smooth chin arc ----------
+// (Review: separate cheek lobes plus tufts made the lower head lumpy. One wide, low ellipse blended
+// into the skull with a large radius gives a single continuous cheek-to-chin curve.)
+const headCore = blend(ellipse(HX, HY, 258, 212), ellipse(HX, HY + 70, 250, 150), 90);
+const head = tilt(headCore);
 c.fill(head, (x, y, d) => furPaint(x, y, d));
+
+// Fur depth: short strands combed outward from the face centre, light on the lit side and darker
+// on the shaded side, kept off the eyes and muzzle so the face stays clean at thumbnail size.
+let seed = 11;
+const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+for (let i = 0; i < 260; i++) {
+  const a = rnd() * Math.PI * 2, r = 0.55 + rnd() * 0.42;
+  const lx = HX + Math.cos(a) * 250 * r, ly = HY + 30 + Math.sin(a) * 200 * r;
+  if (Math.abs(lx - HX) < 200 && ly > HY - 90 && ly < HY + 190) continue; // eyes + muzzle zone
+  const len = 14 + rnd() * 14, dx = Math.cos(a) * len, dy = Math.sin(a) * len;
+  const lit = ((HX - lx) * 0.7 + (HY - ly) * 0.7) / 300;
+  // Thin and faint: they should read as texture at full size and vanish at thumbnail size.
+  const strand = intersect(tilt(capsule(lx, ly, lx + dx, ly + dy, 1.6, 0.4)), head);
+  c.fill(strand, lit > 0 ? P.furLight : P.furShadow, { alpha: 0.16 + 0.12 * rnd(), soft: 1.6 });
+}
 
 // Tabby stripes on the forehead and cheeks, clipped to the head.
 const stripes = union(
@@ -172,26 +178,6 @@ for (const s of [-1, 1]) {
   }
 }
 
-// ---------- yarn: the ball, and the strand looped over the right ear ----------
-const BX = 668, BY = 846, BR = 84;
-const strandPts = bezier([BX + 40, BY - 70], [830, 600], [790, 250], [700, 205], 40)
-  .concat(bezier([700, 205], [655, 180], [610, 230], [600, 300], 20).slice(1));
-const strand = stroke(strandPts, 11, 9);
-c.fill(strand, P.yarnDark);
-c.fill(stroke(strandPts, 7, 5), P.yarn);
-c.fill(stroke(strandPts, 2.5), P.yarnLight, { alpha: 0.8 });
-
-c.fill(circle(BX, BY, BR), (x, y) => {
-  const lit = clamp(((BX - 30 - x) ** 2 + (BY - 35 - y) ** 2) ** 0.5 / (BR * 1.5));
-  return mixRGB(P.yarnLight, P.yarnDark, smooth(0.1, 1, lit));
-});
-const ball = circle(BX, BY, BR - 2);
-for (let i = 0; i < 7; i++) {
-  const ang = -0.9 + i * 0.32;
-  const band = rotate(rim(ellipse(BX, BY, BR * 0.95, BR * (0.25 + 0.08 * (i % 3))), 4), ang, BX, BY);
-  c.fill(intersect(band, ball), i % 2 ? P.yarnDark : P.yarnLight, { alpha: 0.55 });
-}
-
 // ---------- basket front wall and rim (in front of the kitten) ----------
 // Front wall: from the rim's lower arc down, its sides following the rim's outer ends (no flat shoulders).
 const front = subtract(rect(RIM_X0, RIM_Y, W - RIM_X0, H + 40), ellipse(512, RIM_Y, RIM_RX - 4, RIM_RY - 4));
@@ -210,6 +196,30 @@ c.fill(frontRim, (x, y, d) => {
   const base = mixRGB(P.wickerDark, P.wickerLight, 0.25 + 0.6 * tube * (0.65 + 0.35 * twist));
   return base;
 });
+
+// ---------- yarn: the ball resting on the rim, its loose strand trailing down the basket ----------
+const BX = 690, BY = 838, BR = 78;
+// Contact shadows on the rim: under the ball and under both paws.
+for (const [sx, sy, rx, ry] of [[BX + 4, BY + BR - 6, 70, 14], [410, 918, 58, 12], [590, 892, 54, 12]] as const) {
+  c.fill(ellipse(sx, sy, rx, ry), hex("#4A2C18"), { soft: 18, alpha: 0.55, mode: "multiply" });
+}
+// The strand leaves the ball's lower right, drapes over the rim and hangs down the wall in a lazy S.
+const strandPts = bezier([BX + 62, BY + 36], [BX + 100, BY + 60], [BX + 96, BY + 96], [BX + 84, BY + 130], 20)
+  .concat(bezier([BX + 84, BY + 130], [BX + 70, BY + 170], [BX + 120, BY + 170], [BX + 108, BY + 200], 16).slice(1));
+c.fill(stroke(strandPts, 10, 8), P.yarnDark);
+c.fill(stroke(strandPts, 6.5, 5), P.yarn);
+c.fill(stroke(strandPts, 2.2), P.yarnLight, { alpha: 0.8 });
+
+c.fill(circle(BX, BY, BR), (x, y) => {
+  const lit = clamp(((BX - 30 - x) ** 2 + (BY - 35 - y) ** 2) ** 0.5 / (BR * 1.5));
+  return mixRGB(P.yarnLight, P.yarnDark, smooth(0.1, 1, lit));
+});
+const ball = circle(BX, BY, BR - 2);
+for (let i = 0; i < 7; i++) {
+  const ang = -0.9 + i * 0.32;
+  const band = rotate(rim(ellipse(BX, BY, BR * 0.95, BR * (0.25 + 0.08 * (i % 3))), 4), ang, BX, BY);
+  c.fill(intersect(band, ball), i % 2 ? P.yarnDark : P.yarnLight, { alpha: 0.55 });
+}
 
 // ---------- paws on the rim, one hugging the ball ----------
 function paw(px: number, py: number, ang: number): void {

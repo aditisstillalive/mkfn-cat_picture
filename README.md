@@ -6,7 +6,7 @@
 
 Entry for the make.fun bounty **Cutest Cat Photo Contest**: an original illustration of a ginger kitten, drawn entirely in code.
 
-A kitten peeks over the rim of a wicker basket, hugging a pink ball of yarn; one strand of it has looped over its ear, and the tip of its tongue is out. Warm window light from the upper left.
+A kitten peeks over the rim of a wicker basket, holding a pink ball of yarn on the rim while its loose strand trails down the basket, the tip of its tongue out. Warm window light from the upper left.
 
 - `main.ts` composes the picture and writes `/output/entry.png` (1024×1024 PNG, under 1 MiB).
 - `art/raster.ts` is a small signed-distance-field rasterizer (anti-aliased shapes, smooth unions, feathered glows) written for this entry.
