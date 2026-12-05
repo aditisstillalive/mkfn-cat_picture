@@ -66,7 +66,14 @@ c.fill(ellipse(512, 690, 190, 45), hex("#B9774A"), { soft: 60, alpha: 0.35, mode
 // ---------- ears ----------
 const earL = poly([[300, 340], [338, 150], [462, 268]], 22);
 const earR = poly([[724, 340], [686, 150], [562, 268]], 22);
-for (const ear of [earL, earR]) c.fill(tilt(ear), (x, y) => furPaint(x, y, 0.05));
+// Ears: lit toward the tip, shaded toward the base where the head overlaps, with a darker outline.
+for (const ear of [earL, earR]) {
+  c.fill(tilt(ear), (x, y, d) => {
+    const [, ly] = local(x, y);
+    const col = mixRGB(furPaint(x, y, 0), P.furShadow, smooth(200, 330, ly) * 0.35);
+    return mixRGB(col, P.furShadow, smooth(-10, 0, d) * 0.5);
+  });
+}
 const innerL = poly([[332, 318], [352, 202], [430, 278]], 12);
 const innerR = poly([[692, 318], [672, 202], [594, 278]], 12);
 for (const inner of [innerL, innerR]) c.fill(tilt(inner), (x, y) => {
@@ -186,8 +193,14 @@ for (let i = 0; i < 7; i++) {
 }
 
 // ---------- basket front wall and rim (in front of the kitten) ----------
-const front = subtract(rect(RIM_X0, RIM_Y, W - RIM_X0, H + 40, 0), ellipse(512, RIM_Y, RIM_RX - 4, RIM_RY - 4));
-c.fill(front, (x, y) => wickerPaint(x, y, 1));
+// Front wall: from the rim's lower arc down, its sides following the rim's outer ends (no flat shoulders).
+const front = subtract(rect(RIM_X0, RIM_Y, W - RIM_X0, H + 40), ellipse(512, RIM_Y, RIM_RX - 4, RIM_RY - 4));
+const rimEdge = ellipse(512, RIM_Y, RIM_RX + 6, RIM_RY + 6);
+c.fill(front, (x, y) => {
+  // The rolled rim shades the reeds just below it.
+  const under = smooth(46, 0, rimEdge.sdf(x, y));
+  return mixRGB(wickerPaint(x, y, 1), hex("#5E3A22"), under * 0.55);
+});
 // Rolled, braided rim along the front arc: a lit tube with diagonal twists.
 const frontRim = intersect(rim(ellipse(512, RIM_Y, RIM_RX + 6, RIM_RY + 6), 36), rect(0, RIM_Y - 2, W, H));
 c.fill(frontRim, (x, y, d) => {
@@ -197,8 +210,6 @@ c.fill(frontRim, (x, y, d) => {
   const base = mixRGB(P.wickerDark, P.wickerLight, 0.25 + 0.6 * tube * (0.65 + 0.35 * twist));
   return base;
 });
-// Shadow under the rolled rim, clipped to the wall so it cannot bleed onto the backdrop.
-c.fill(intersect(warp(rim(ellipse(512, RIM_Y, RIM_RX + 6, RIM_RY + 6), 1), () => -18, 18), subtract(front, frontRim)), hex("#5E3A22"), { soft: 24, alpha: 0.45, mode: "multiply" });
 
 // ---------- paws on the rim, one hugging the ball ----------
 function paw(px: number, py: number, ang: number): void {
